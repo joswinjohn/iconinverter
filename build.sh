@@ -1,12 +1,18 @@
 #!/bin/bash
-# Builds build/IconInverter.app. Set SIGN_IDENTITY to sign with a certificate instead of ad hoc.
+# Builds build/IconInverter.app for Apple silicon and Intel. Set SIGN_IDENTITY to sign with a certificate instead of ad hoc.
 set -euo pipefail
 cd "$(dirname "$0")"
-swift build -c release --product IconInverter
+# One build per architecture, joined with lipo: a single multi-arch build would need full Xcode.
+BINARIES=()
+for arch in arm64 x86_64; do
+  args=(-c release --product IconInverter --triple "$arch-apple-macosx13.0")
+  swift build "${args[@]}"
+  BINARIES+=("$(swift build "${args[@]}" --show-bin-path)/IconInverter")
+done
 APP=build/IconInverter.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp .build/release/IconInverter "$APP/Contents/MacOS/"
+lipo -create "${BINARIES[@]}" -output "$APP/Contents/MacOS/IconInverter"
 if [ ! -f build/AppIcon.icns ] || [ scripts/make-icon.swift -nt build/AppIcon.icns ]; then
   swift scripts/make-icon.swift build/AppIcon.iconset
   iconutil -c icns build/AppIcon.iconset -o build/AppIcon.icns
